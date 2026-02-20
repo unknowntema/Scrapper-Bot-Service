@@ -1,9 +1,19 @@
-import logging
+from logger import logger
+from config import settings
+from app.handlers import register_handlers
+from telebot.types import BotCommand
+import telebot
 
-logging.basicConfig()
-logging.getLogger().setLevel(logging.INFO)
-logger = logging.getLogger(__name__)
+TOKEN = settings.bot_token
 
+commands = [
+    BotCommand("start", "Запуск бота"),
+    BotCommand("help", "Список всех команд")]
+
+bot = telebot.TeleBot(TOKEN)
+bot.set_my_commands(commands)
+
+register_handlers(bot, logger)
 
 if __name__ == "__main__":
-    logger.info("Hello world!")
+    bot.infinity_polling()
