@@ -8,6 +8,10 @@ readme = "README.md"
 
 [tool.poetry.dependencies]
 python = "^3.12"
+pydantic = "^2.12.5"
+pydantic-settings = "^2.13.1"
+structlog = "^25.5.0"
+pytelegrambotapi = "^4.31.0"
 
 
 [tool.poetry.dev-dependencies]

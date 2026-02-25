@@ -1,19 +1,39 @@
 from logger import logger
-from config import settings
-from app.handlers import register_handlers
+from src.config import settings
 from telebot.types import BotCommand
 import telebot
+import time
+from app.handlers import register_handlers
 
-TOKEN = settings.bot_token
 
 commands = [
     BotCommand("start", "Запуск бота"),
-    BotCommand("help", "Список всех команд")]
+    BotCommand("help", "Список всех команд"),
+]
 
-bot = telebot.TeleBot(TOKEN)
-bot.set_my_commands(commands)
 
-register_handlers(bot, logger)
+def main():
+    token = settings.bot_token
+    if not token:
+        logger.exception("BOT_TOKEN is empty")
+        return 1
+
+    try:
+        bot = telebot.TeleBot(token)
+        bot.set_my_commands(commands)
+        register_handlers(bot, logger)
+    except Exception:
+        logger.exception("Failed during bot initialization")
+        return 1
+
+    while True:
+        try:
+            logger.info("Bot polling started")
+            bot.infinity_polling(timeout=30)
+        except Exception:
+            logger.exception("Polling crashed, restarting in 5 sec...")
+            time.sleep(5)
+
 
 if __name__ == "__main__":
-    bot.infinity_polling()
+    raise SystemExit(main())
