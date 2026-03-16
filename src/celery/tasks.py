@@ -1,31 +1,28 @@
 from src.celery.celery_app import celery_app
 import requests
 from src.app.config import settings
-from src.scrapper.storage import local_storage
 from src.scrapper.service import check_all_links
+from src.redis.rediska import redis_user
 
-
-@celery_app.task(name="src.celery.tasks.check_updates")
+@celery_app.task
 def check_updates():
-    print("Функция запустилась")
-    print(str(local_storage))
 
-    for chat_id, item in local_storage.items():
-        print(f"Начали обработку chat_id={chat_id}")
-
-        print("Перед check_all_links")
-        updated_links = check_all_links(chat_id)
-        print(f"После check_all_links: {updated_links}")
-
-        data = {
-            "chat_id": chat_id,
+    keys = redis_user.keys()
+    print(keys)
+    for chat_id in keys:
+        try:
+            int(chat_id)
+            updated_links = check_all_links(chat_id)
+            data = {
+            "chat_id": int(chat_id),
             "updated_links": updated_links
-        }
-
-        print("Перед requests.post")
-        response = requests.post(
-            url=f"{settings.bot_api_url}/updates",
-            json=data,
-            timeout=10
-        )
-        print(f"После requests.post: status={response.status_code}")
+            }
+            response = requests.post(
+                url=f"{settings.bot_api_url}/updates",
+                json=data,
+                timeout=10
+            )
+            print("Отправлен запрос на /updates")
+        except Exception:
+            ...
+            print('Улетели в exception')

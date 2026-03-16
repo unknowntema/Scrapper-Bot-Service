@@ -6,9 +6,9 @@ import requests
 from src.app.config import settings
 from src.scrapper.schemas import CheckLink
 from src.app.fsm import State, set_state, reset_state, get_state, user_data
-from src.scrapper.service import check_all_links
 
-COMMANDS = {"start", "help", "track", "list", "cancel", "untrack", "check"}
+
+COMMANDS = {"start", "help", "track", "list", "cancel", "untrack"}
 
 
 
@@ -49,7 +49,7 @@ def handle_track_step1(bot, logger, message): #отправляем /track
         response = requests.get(url=f"{settings.api_url}/links", headers={"Tg-Chat-Id": f"{message.chat.id}"})
         if response.status_code == 404:
             bot.send_message(message.chat.id, "Кажется, Ваш чат не зарегистрирован. Чтобы зарегистрироваться, отправьте /start")
-        elif response.status_code == 200:
+        elif response.status_code == 200: #elif
             logger.info("command_track", user_id=message.from_user.id)
             reset_state(message.chat.id)
             set_state(message.chat.id, State.WAITING_URL_ADD)
@@ -74,14 +74,14 @@ def handle_track_step2(bot, logger, message): #отправляем ссылку
                 logger.info("user_sent_url", user_id=message.from_user.id)
                 try:
                     response_get = requests.get(url=f"{settings.api_url}/links", headers={"Tg-Chat-Id": f"{message.chat.id}"})
-                    if text in [l["url"] for l in response_get.json()["links"]]:
-                        bot.send_message(message.chat.id, "Данная ссылка уже отслеживается")
-                        reset_state(message.chat.id)
-                    else:
-                        set_state(message.chat.id, State.WAITING_TAGS)
-                        user_data.setdefault(message.chat.id, {})
-                        user_data[message.chat.id]["link"] = text
-                        bot.send_message(message.chat.id,
+                    if response_get.status_code == 200:
+                        if text in [l["url"] for l in response_get.json()["links"]]:
+                            bot.send_message(message.chat.id, "Данная ссылка уже отслеживается. Отправьте ссылку, которая еще не отслеживается или нажмите /start для выхода")
+                        else:
+                            set_state(message.chat.id, State.WAITING_TAGS)
+                            user_data.setdefault(message.chat.id, {})
+                            user_data[message.chat.id]["link"] = text
+                            bot.send_message(message.chat.id,
                                          "Отправьте теги для данной ссылки через пробел (опционально). Отправьте 0 если не хотите устанавливать теги")
                 except requests.RequestException as e:
                     logger.error("backend_unavailable", error=str(e))
@@ -134,15 +134,16 @@ def handle_all_links(bot, logger, message):
     logger.info("command_list", user_id=message.from_user.id)
     try:
         response = requests.get(url=f"{settings.api_url}/links", headers={"Tg-Chat-Id": f"{message.chat.id}"})
-        links = [l["url"] for l in response.json()["links"]]
-        if len(links) == 0:
-            bot.send_message(message.chat.id, "У Вас нет отслеживаемых ссылок.\n"
-                                          "\n"
-                                          "Чтобы начать отслеживать воспользуйтесь командой\n/track")
-        else:
+        if response.json()["links"]:
+            links = [l["url"] for l in response.json()["links"]]
             text = "\n".join(links)
             bot.send_message(message.chat.id, "Ваши отслеживаемые ссылки:\n"
                                               f"{text}")
+        else:
+            bot.send_message(message.chat.id, "У Вас нет отслеживаемых ссылок.\n"
+                                              "\n"
+                                              "Чтобы начать отслеживать воспользуйтесь командой\n/track")
+
     except requests.RequestException as e:
         logger.error("backend_unavailable", error=str(e))
 
@@ -236,13 +237,7 @@ def register_handlers(bot, logger):
         handle_unknown_command(bot, logger, message)
 
 
-    @bot.message_handler(commands=["check"])
-    def check_updates(message):
-        chat_id = message.chat.id
-        updated_links = check_all_links(chat_id)
-        data = {"chat_id": chat_id,
-                "updated_links": updated_links}
-        response = requests.post(url=f"{settings.bot_api_url}/updates", json=data, timeout=10)
+
 
 
 

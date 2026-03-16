@@ -1,10 +1,12 @@
+import json
+
 from fastapi import APIRouter, HTTPException, status, Path, Response, Header
 
 from src.app.config import settings
 from src.scrapper.schemas import ApiErrorResponse, ListLinksResponse, LinkResponse, AddLinkRequest, RemoveLinkRequest
-from src.scrapper.storage import local_storage
 from src.scrapper.service import check_all_links
 import requests
+from src.redis.rediska import redis_user
 
 router = APIRouter()
 
@@ -25,7 +27,7 @@ router = APIRouter()
              })
 
 async def register_chat(chat_id: int = Path(..., alias="id")):
-    if chat_id in local_storage:
+    if redis_user.exists(str(chat_id)):
         err = ApiErrorResponse(
             description="Чат уже существует",
             code="CHAT_ALREADY_EXISTS",
@@ -34,8 +36,9 @@ async def register_chat(chat_id: int = Path(..., alias="id")):
             stacktrace=[]
         )
         raise HTTPException(status_code=409, detail=err.model_dump())
-    local_storage[chat_id] = []
-    return Response(status_code=200)
+    else:
+        redis_user.set(str(chat_id), '[]')
+        return Response(status_code=200)
 
 @router.delete("/tg-chat/{id}",
                summary="Удалить чат",
@@ -55,8 +58,8 @@ async def register_chat(chat_id: int = Path(..., alias="id")):
                })
 
 async def delete_chat(chat_id: int = Path(..., alias="id")):
-    if chat_id in local_storage:
-        local_storage.pop(chat_id)
+    if redis_user.exists(str(chat_id)):
+        redis_user.delete(str(chat_id))
         return Response(status_code=200)
     else:
         err = ApiErrorResponse(
@@ -89,19 +92,9 @@ async def delete_chat(chat_id: int = Path(..., alias="id")):
             )
 
 async def get_all_links(tg_chat_id: int = Header(..., alias="Tg-Chat-Id")):
-    if tg_chat_id in local_storage:
-        links = [
-            LinkResponse(
-                id=i+1,
-                url=item["link"],
-                tags=item.get("tags", []),
-                filters=item.get("filters", [])
-            )
-            for i, item in enumerate(local_storage[tg_chat_id])
-        ]
-        return ListLinksResponse(links=links,
-                                 size=len(links))
-    else:
+    redis_request = redis_user.get(f"{tg_chat_id}")
+
+    if redis_request is None:
         err = ApiErrorResponse(
             description="Чат не существует",
             code="CHAT_NOT_EXISTS",
@@ -110,6 +103,20 @@ async def get_all_links(tg_chat_id: int = Header(..., alias="Tg-Chat-Id")):
             stacktrace=[]
         )
         raise HTTPException(status_code=404, detail=err.model_dump())
+
+    redis_data = json.loads(redis_request) if redis_request else []
+
+    links = [
+            LinkResponse(
+                id=i+1,
+                url=item["link"],
+                tags=item.get("tags", []),
+                filters=item.get("filters", []))
+            for i, item in enumerate(redis_data)
+        ]
+    return ListLinksResponse(links=links,
+                            size=len(links))
+
 
 @router.post("/links",
              summary="Добавить отслеживание ссылки",
@@ -135,30 +142,12 @@ async def get_all_links(tg_chat_id: int = Header(..., alias="Tg-Chat-Id")):
              )
 async def add_link(request_body: AddLinkRequest,
                    chat_id: int = Header(..., alias="Tg-Chat-Id")):
-    if chat_id in local_storage:
         data = request_body.model_dump(mode="json")
-        data["last_state"] = None
-        if data["link"] in [l["link"] for l in local_storage[chat_id]]:
-            err = ApiErrorResponse(
-                description="Ссылка уже отслеживается",
-                code="LINK_IS_ALREADY_TRACKED",
-                exceptionName="ConflictError",
-                exceptionMessage=f"Link {data['link']} is already tracked",
-                stacktrace=[]
-            )
-            raise HTTPException(status_code=409, detail=err.model_dump())
-
-        else:
-            local_storage[chat_id].append(data)
-    else:
-        err = ApiErrorResponse(
-            description="Чат не существует",
-            code="CHAT_NOT_EXISTS",
-            exceptionName="NotFoundError",
-            exceptionMessage=f"Chat {chat_id} doesn't exist",
-            stacktrace=[]
-        )
-        raise HTTPException(status_code=404, detail=err.model_dump())
+        data["last_state"] = ""
+        redis_data = redis_user.get(f"{chat_id}")
+        links = json.loads(redis_data) if redis_data else []
+        links.append(data)
+        redis_user.set(f"{chat_id}", json.dumps(links))
 
 
 @router.delete("/links",
@@ -182,11 +171,14 @@ async def add_link(request_body: AddLinkRequest,
 
 async def delete_link(request_body: RemoveLinkRequest,
                       chat_id: int = Header(..., alias="Tg-Chat-Id")):
-    if chat_id in local_storage:
-        data = request_body.model_dump()
-        for index, value in enumerate(local_storage[chat_id]):
-            if str(value["link"]) == str(data["link"]):
-                local_storage[chat_id].pop(index)
+    if redis_user.exists(str(chat_id)):
+        redis_request = redis_user.get(str(chat_id))
+        redis_data = json.loads(redis_request)
+        body_data = request_body.model_dump()
+        for index, value in enumerate(redis_data):
+            if str(value["link"]) == str(body_data["link"]):
+                redis_data.pop(index)
+                redis_user.set(str(chat_id), json.dumps(redis_data))
                 return
 
         err = ApiErrorResponse(
@@ -213,6 +205,6 @@ async def check_updates(chat_id: int):
     updated_links = check_all_links(chat_id)
     data = {"chat_id": chat_id,
             "updated_links": updated_links}
-    response = requests.post(url=f"{settings.bot_api_url}/updates", json=data, timeout=10)
+    response = requests.post(url=f"{settings.bot_api_url}/updates", json=data, timeout=5)
 
 

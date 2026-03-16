@@ -16,7 +16,6 @@ commands = [
     BotCommand("track", "Начать отслеживание ссылки"),
     BotCommand("list", "Все отслеживаемые ссылки"),
     BotCommand("untrack", "Прекратить отслеживание ссылки"),
-    BotCommand("check", "Проверить изменения по ссылкам")
 ]
 
 bot = telebot.TeleBot(settings.bot_token)
@@ -24,13 +23,13 @@ bot = telebot.TeleBot(settings.bot_token)
 @bot_app.post("/updates", status_code=201)
 def get_updates(request_body: UpdatesRequest):
     chat_id = request_body.chat_id
-    if not request_body.updated_links:
-        bot.send_message(chat_id, "Новых изменений не обнаружено")
-    else:
+    if request_body.updated_links:
         text = "\n".join(request_body.updated_links)
         bot.send_message(chat_id, "Обнаружены изменения по ссылкам:\n"
                                   "\n"
                                   f"{text}")
+    else:
+        ...
 
 def main():
     token = settings.bot_token
