@@ -11,12 +11,6 @@ from src.app.fsm import State, set_state, reset_state, get_state, user_data
 COMMANDS = {"start", "help", "track", "list", "cancel", "untrack"}
 
 
-
-"""
-Логика вынесена из handler-ов для упрощения написания тестов
-"""
-
-
 def handle_start(bot, logger, message):
     logger.info("command_start", user_id=message.from_user.id)
 
@@ -34,6 +28,11 @@ def handle_start(bot, logger, message):
 
     bot.send_message(message.chat.id, MESSAGES["start"])
 
+def handle_cancel(bot, logger, message):
+    logger.info("command_cancel", user_id=message.from_user.id)
+    reset_state(message.chat.id)
+    user_data.pop(message.chat.id, None)
+    bot.send_message(message.chat.id, "Текущее действие отменено")
 
 def handle_help(bot, logger, message):
     logger.info("command_help", user_id=message.from_user.id)
@@ -44,12 +43,16 @@ def handle_unknown_command(bot, logger, message):
     logger.info("unknown_command", user_id=message.from_user.id)
     bot.send_message(message.chat.id, MESSAGES["unknown_command"])
 
-def handle_track_step1(bot, logger, message): #отправляем /track
+def handle_track_step1(bot, logger, message):
     try:
-        response = requests.get(url=f"{settings.api_url}/links", headers={"Tg-Chat-Id": f"{message.chat.id}"})
+        response = requests.get(
+            url=f"{settings.api_url}/links",
+            headers={"Tg-Chat-Id": f"{message.chat.id}"},
+            timeout=5
+        )
         if response.status_code == 404:
-            bot.send_message(message.chat.id, "Кажется, Ваш чат не зарегистрирован. Чтобы зарегистрироваться, отправьте /start")
-        elif response.status_code == 200: #elif
+            bot.send_message(message.chat.id, "Кажется, Ваш чат не зарегистрирован. Для регистрации выполните команду /start")
+        elif response.status_code == 200:
             logger.info("command_track", user_id=message.from_user.id)
             reset_state(message.chat.id)
             set_state(message.chat.id, State.WAITING_URL_ADD)
@@ -75,14 +78,26 @@ def handle_track_step2(bot, logger, message): #отправляем ссылку
                 try:
                     response_get = requests.get(url=f"{settings.api_url}/links", headers={"Tg-Chat-Id": f"{message.chat.id}"})
                     if response_get.status_code == 200:
-                        if text in [l["url"] for l in response_get.json()["links"]]:
-                            bot.send_message(message.chat.id, "Данная ссылка уже отслеживается. Отправьте ссылку, которая еще не отслеживается или нажмите /start для выхода")
+                        logger.info("get response status 200")
+                        data = response_get.json()
+                        if data:
+                            if text in [item["url"] for item in data]:
+                                bot.send_message(message.chat.id, "Данная ссылка уже отслеживается. Отправьте ссылку, которая еще не отслеживается или нажмите /start для выхода")
+                            else:
+                                set_state(message.chat.id, State.WAITING_TAGS)
+                                user_data.setdefault(message.chat.id, {})
+                                user_data[message.chat.id]["link"] = text
+                                bot.send_message(message.chat.id,
+                                         "Отправьте теги для данной ссылки через пробел (опционально). Отправьте 0 если не хотите устанавливать теги")
                         else:
                             set_state(message.chat.id, State.WAITING_TAGS)
                             user_data.setdefault(message.chat.id, {})
                             user_data[message.chat.id]["link"] = text
                             bot.send_message(message.chat.id,
-                                         "Отправьте теги для данной ссылки через пробел (опционально). Отправьте 0 если не хотите устанавливать теги")
+                                             "Отправьте теги для данной ссылки через пробел (опционально). Отправьте 0 если не хотите устанавливать теги")
+                    else:
+                        bot.send_message(message.chat.id, "Произошла ошибка")
+                        reset_state(message.chat.id)
                 except requests.RequestException as e:
                     logger.error("backend_unavailable", error=str(e))
             else:
@@ -103,10 +118,18 @@ def handle_track_step2(bot, logger, message): #отправляем ссылку
                 response_post = requests.post(url=f'{settings.api_url}/links',
                                               json=data,
                                               headers={"Tg-Chat-Id": f"{message.chat.id}"})
-                logger.info("added_new_url")
+                logger.info(
+                    "post_response",
+                    status_code=response_post.status_code,
+                    response_text=response_post.text
+                )
+                if response_post.status_code in (200, 201):
+                    logger.info("added_new_url")
+                else:
+                    logger.info("post request unsuccessful")
                 bot.send_message(message.chat.id, "Ссылка успешно отслеживается!")
                 reset_state(message.chat.id)
-                user_data.clear()
+                user_data.pop(message.chat.id, None)
             except requests.RequestException as e:
                 logger.error("backend_unavailable", error=str(e))
 
@@ -126,36 +149,53 @@ def handle_track_step2(bot, logger, message): #отправляем ссылку
                 logger.info("added_new_url")
                 bot.send_message(message.chat.id, "Ссылка успешно отслеживается!")
                 reset_state(message.chat.id)
-                user_data.clear()
+                user_data.pop(message.chat.id, None)
             except requests.RequestException as e:
                 logger.error("backend_unavailable", error=str(e))
 
 def handle_all_links(bot, logger, message):
     logger.info("command_list", user_id=message.from_user.id)
     try:
-        response = requests.get(url=f"{settings.api_url}/links", headers={"Tg-Chat-Id": f"{message.chat.id}"})
-        if response.json()["links"]:
-            links = [l["url"] for l in response.json()["links"]]
-            text = "\n".join(links)
-            bot.send_message(message.chat.id, "Ваши отслеживаемые ссылки:\n"
-                                              f"{text}")
-        else:
-            bot.send_message(message.chat.id, "У Вас нет отслеживаемых ссылок.\n"
-                                              "\n"
-                                              "Чтобы начать отслеживать воспользуйтесь командой\n/track")
+        response = requests.get(
+            url=f"{settings.api_url}/links",
+            headers={"Tg-Chat-Id": f"{message.chat.id}"},
+            timeout=5
+        )
 
+        if response.status_code == 404:
+            bot.send_message(message.chat.id,
+                             "Кажется, Ваш чат не зарегистрирован. Для регистрации выполните команду /start")
+            return
+
+        if response.status_code != 200:
+            bot.send_message(message.chat.id, "Произошла ошибка")
+            return
+
+        data = response.json()
+        links = [item["url"] for item in data]
+
+        if links:
+            text = "\n".join(links)
+            bot.send_message(message.chat.id, f"Ваши отслеживаемые ссылки:\n{text}")
+        else:
+            bot.send_message(message.chat.id,
+                             "У Вас нет отслеживаемых ссылок.\n\nЧтобы начать отслеживать воспользуйтесь командой\n/track")
     except requests.RequestException as e:
         logger.error("backend_unavailable", error=str(e))
 
 
 def handle_untrack_step1(bot, logger, message):
+    logger.info("untrack_command", user_id=message.from_user.id)
     try:
-        response = requests.get(url=f"{settings.api_url}/links", headers={"Tg-Chat-Id": f"{message.chat.id}"})
+        response = requests.get(
+            url=f"{settings.api_url}/links",
+            headers={"Tg-Chat-Id": f"{message.chat.id}"},
+            timeout=5
+        )
         if response.status_code == 404:
             bot.send_message(message.chat.id,
-                             "Кажется, Ваш чат не зарегистрирован. Чтобы зарегистрироваться, отправьте /start")
+                             "Кажется, Ваш чат не зарегистрирован. Для регистрации выполните команду /start")
         elif response.status_code == 200:
-            logger.info("untrack_command", user_id=message.from_user.id)
             reset_state(message.chat.id)
             set_state(message.chat.id, State.WAITING_URL_DELETE)
             bot.send_message(message.chat.id, "Отправьте ссылку, для которой хотите прекратить отслеживание")
@@ -172,23 +212,25 @@ def handle_untrack_step2(bot, logger, message):
             is_valid = True
         except ValidationError:
             is_valid = False
+
         if is_valid:
-            logger.info("user_sent_url")
             try:
-                data = {
-                    "link": f"{text}"
-                }
-                response = requests.delete(url=f"{settings.api_url}/links",
-                                           headers={"Tg-Chat-Id": f"{message.chat.id}"},
-                                           json=data)
+                data = {"link": text}
+                response = requests.delete(
+                    url=f"{settings.api_url}/links",
+                    headers={"Tg-Chat-Id": f"{message.chat.id}"},
+                    json=data,
+                    timeout=5
+                )
+
                 if response.status_code == 200:
                     bot.send_message(message.chat.id, "Успешно удалена ссылка")
                 elif response.status_code == 404:
                     bot.send_message(message.chat.id, "Ссылка для удаления не найдена")
                 else:
                     bot.send_message(message.chat.id, "Произошла ошибка")
-                reset_state(message.chat.id)
 
+                reset_state(message.chat.id)
             except requests.RequestException as e:
                 logger.error("backend_unavailable", error=str(e))
     else:
@@ -198,9 +240,13 @@ def handle_untrack_step2(bot, logger, message):
 
 def register_handlers(bot, logger):
 
-    @bot.message_handler(commands=["start", "cancel"])
+    @bot.message_handler(commands=["start"])
     def start(message):
         handle_start(bot, logger, message)
+
+    @bot.message_handler(commands=["cancel"])
+    def cancel(message):
+        handle_cancel(bot, logger, message)
 
     @bot.message_handler(commands=["help"])
     def help(message):
