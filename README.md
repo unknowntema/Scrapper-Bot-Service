@@ -2,35 +2,31 @@
 
 ## **Описание**
 Telegram-бот, который отслеживает изменения на веб-страницах и оперативно информирует пользователя.
+<br>
+<br>
+Поддерживаемые ссылки: GitHub репозитории, StackOverflow вопросы
 
 ## **Требования**
-- Python 3.11+
-- Poetry
+- Docker
 
 ## **Установка**
 ```bash
 git clone <repo_url>
 cd project-bot-service
-poetry install
 ```
 
 ## **Использование**
-### 1 Создайте .env файл в корне проекта (project-bot-service)
+### 1 Создайте .env.docker файл в корне проекта (project-bot-service)
 
-### 2 Создайте следующие переменные: 
+### 2 Скопируте в него следующие переменные: 
 
-BOT_TOKEN="<ваш токен>"
+BOT_TOKEN=<ваш токен>
 <br>
-API_URL="http://127.0.0.1:8000"
+API_URL=http://scrapper_uvicorn:8000
 <br>
-BOT_API_URL="http://127.0.0.1:8001"
+BOT_API_URL=http://bot_uvicorn:8001
 
-### 3 Запустите API Scrapper и API Bot:
+### 3 Запустите приложение:
 ```bash
-uvicorn src.scrapper.main:app --reload
+docker compose up
 ```
-```bash
-uvicorn src.app.main:bot_app --reload --port 8001
-```
-### 4 На данном этапе celery реализован не до конца и проверка изменений по ссылке осуществляется вручную через адресную строку. Для этого нужно ввести:
-http://127.0.0.1:8000/checkupdates/id_tg_чата

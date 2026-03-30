@@ -1,9 +1,9 @@
 import traceback
 import requests
 
-from fastapi import APIRouter, HTTPException, status, Path, Header
+from fastapi import APIRouter, HTTPException, status, Path, Header, Request
 
-from src.app.config import settings
+from src.config import settings
 from src.scrapper.schemas import ApiErrorResponse, AddLinkRequest, RemoveLinkRequest
 from src.scrapper.service.service_updates import check_all_links
 from src.app.logger import logger
@@ -32,7 +32,8 @@ async def register_chat(chat_id: int = Path(..., alias="id")):
         res = db.register_chat(chat_id)
         if res == 0:
             raise HTTPException(status_code=409, detail="Чат уже существует")
-        return {"result": "ok"}
+
+        logger.info("router post: register_chat")
 
     except HTTPException:
         raise
@@ -60,7 +61,9 @@ async def delete_chat(chat_id: int = Path(..., alias="id")):
     deleted = db.delete_chat(chat_id)
     if deleted == 0:
         raise HTTPException(status_code=404, detail="Чат не существует")
+    logger.info("router delete: delete_chat")
     return {"result": "ok"}
+
 
 
 @router.get("/links",
@@ -79,11 +82,17 @@ async def delete_chat(chat_id: int = Path(..., alias="id")):
                     "model": ApiErrorResponse
                 }
             })
-async def get_all_links(tg_chat_id: int = Header(..., alias="Tg-Chat-Id")):
-    result = db.get_all_links(tg_chat_id, tags=[])
+async def get_all_links(
+        req: Request,
+        tg_chat_id: int = Header(..., alias="Tg-Chat-Id"),
+        ):
+    tags = req.query_params.getlist("tags")
+    result = db.get_all_links(chat_id=tg_chat_id, tags=tags)
     if result is None:
         raise HTTPException(status_code=404, detail="Чат не существует")
+    logger.info("router get: get_all_links")
     return result
+
 
 
 @router.post("/links",
@@ -113,7 +122,10 @@ async def add_link(request_body: AddLinkRequest,
         url = data["link"]
         tags = data["tags"]
         res = db.add_link(chat_id, tags=tags, url=url)
+        logger.info("router post: add link")
+
         return res
+
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
@@ -139,11 +151,12 @@ async def delete_link(request_body: RemoveLinkRequest,
     data = request_body.model_dump(mode="json")
     link = data["link"]
     result = db.delete_link(chat_id, url=link)
+    logger.info("router delete: delete_link")
 
     if result["deleted"] == 0:
         raise HTTPException(status_code=404, detail="Чат не существует или ссылка не найдена")
 
-    return {"result": "ok"}
+
 
 
 @router.get("/checkupdates/{chat_id}")

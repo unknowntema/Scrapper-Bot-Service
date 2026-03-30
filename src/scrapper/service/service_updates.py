@@ -58,18 +58,14 @@ def check_link_update(item: dict) -> bool:
 
 
 def check_all_links(chat_id: int) -> list[str]:
-    logger.info("Before getting all links")
     data = db.get_all_links(int(chat_id), tags=[])
-    logger.info("After getting all links")
     if not data:
         return []
 
     updated_links = []
 
     for item in data:
-        logger.info("Before check link update")
         result = check_link_update(item)
-        logger.info("After check link update")
         if result:
             updated_links.append(item["url"])
 

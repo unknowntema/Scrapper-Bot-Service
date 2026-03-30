@@ -1,5 +1,5 @@
 from src.app.logger import logger
-from src.app.config import settings
+from src.config import settings
 from telebot.types import BotCommand
 import telebot
 import time
@@ -16,6 +16,7 @@ commands = [
     BotCommand("track", "Начать отслеживание ссылки"),
     BotCommand("list", "Все отслеживаемые ссылки"),
     BotCommand("untrack", "Прекратить отслеживание ссылки"),
+    BotCommand("cancel", "Отменить действие")
 ]
 
 bot = telebot.TeleBot(settings.bot_token)
@@ -34,7 +35,7 @@ def get_updates(request_body: UpdatesRequest):
 def main():
     token = settings.bot_token
     if not token:
-        logger.exception("BOT_TOKEN is empty")
+        logger.critical("Bot token not set")
         return 1
 
     try:
@@ -46,8 +47,8 @@ def main():
 
     while True:
         try:
-            logger.info("Bot polling started")
             bot.infinity_polling(timeout=30)
+            logger.info("Bot polling started")
         except Exception:
             logger.exception("Polling crashed, restarting in 5 sec...")
             time.sleep(5)

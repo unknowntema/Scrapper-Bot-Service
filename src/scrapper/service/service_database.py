@@ -14,6 +14,8 @@ class DatabaseService:
                 """, (chat_id,))
                 added = cur.rowcount
                 conn.commit()
+                logger.info("database: register_chat")
+
                 return added
 
     def delete_chat(self, chat_id: int):
@@ -26,6 +28,8 @@ class DatabaseService:
                 """, (chat_id,))
                 deleted = cur.rowcount
                 conn.commit()
+                logger.info("database: delete_chat")
+
                 return deleted
 
     def add_link(self, chat_id: int, url: str, tags: list[str]):
@@ -84,6 +88,8 @@ class DatabaseService:
                     """, (subscription_pk, tag_pk))
 
                 conn.commit()
+                logger.info("database: add_link")
+
 
     def get_all_links(self, chat_id: int, tags: list[str]):
         with connect_db() as conn:
@@ -97,21 +103,25 @@ class DatabaseService:
 
                 if not chat_row:
                     logger.error("DataBase: Chat not found")
-                    return []
+                    return None
 
                 if not tags:
                     cur.execute("""
-                        SELECT c.tg_chat_id, l.id, l.url, l.last_state
+                        SELECT c.tg_chat_id, l.id, l.url, l.last_state, t.name as tag_name
                         FROM subscriptions s
                         JOIN links l ON s.link_id = l.id
                         JOIN chats c ON c.id = s.chat_id
+                        FULL JOIN subscription_tags st ON st.subscription_id = s.id
+                        FULL JOIN tags t ON t.id = st.tag_id
                         WHERE c.tg_chat_id = %s;
                     """, (chat_id,))
                     rows = cur.fetchall()
+                    logger.info("database: get_all_links")
+
                     return rows
 
                 cur.execute("""
-                    SELECT DISTINCT c.tg_chat_id, l.id, l.url, l.last_state
+                    SELECT DISTINCT c.tg_chat_id, l.id as link_id, l.url, l.last_state, t.name as tag_name
                     FROM subscriptions s
                     JOIN chats c ON c.id = s.chat_id
                     JOIN links l ON l.id = s.link_id
@@ -146,6 +156,8 @@ class DatabaseService:
                 """, (chat_id, url))
                 deleted = cur.rowcount
                 conn.commit()
+                logger.info("database: delete_link")
+
                 return {"deleted": deleted}
 
     def get_all_chat_ids(self):
@@ -157,3 +169,4 @@ class DatabaseService:
                             """)
                 rows = cur.fetchall()
                 return [row[0] for row in rows]
+

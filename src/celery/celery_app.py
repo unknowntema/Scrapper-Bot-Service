@@ -6,9 +6,9 @@ celery_app = Celery(
 
 
 celery_app.conf.beat_schedule = {
-    "run-test-every-10-seconds": {
+    "run-test-every-60-seconds": {
         "task": "src.celery.tasks.check_updates",
-        "schedule": 10.0,
+        "schedule": 60.0,
     },
 }
 

@@ -2,7 +2,7 @@ import psycopg
 
 def connect_db():
     return psycopg.connect(
-        host="postgres_db",
+        host="db",
         user="postgres",
         password="postgres",
         dbname="scrapper",
