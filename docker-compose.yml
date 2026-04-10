@@ -13,7 +13,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     env_file:
-      - .env.docker
+      - .env
 
   redis:
     image: redis:7
@@ -21,7 +21,7 @@ services:
     ports:
       - "6379:6379"
     env_file:
-      - .env.docker
+      - .env
 
   scrapper_uvicorn:
     build: .
@@ -32,7 +32,7 @@ services:
       - db
       - redis
     env_file:
-      - .env.docker
+      - .env
 
   bot_uvicorn:
     build: .
@@ -43,7 +43,7 @@ services:
       - db
       - redis
     env_file:
-      - .env.docker
+      - .env
 
   celery_worker:
     build: .
@@ -52,7 +52,7 @@ services:
       - redis
       - db
     env_file:
-      - .env.docker
+      - .env
 
   celery_beat:
     build: .
@@ -61,13 +61,13 @@ services:
       - redis
       - db
     env_file:
-      - .env.docker
+      - .env
 
   bot:
     build: .
     command: poetry run python -m src.app.main
     env_file:
-      - .env.docker
+      - .env
     ports:
       - "8003:8003"
 

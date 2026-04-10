@@ -3,11 +3,11 @@ import requests
 
 from fastapi import APIRouter, HTTPException, status, Path, Header, Request
 
-from src.config import settings
+from src.config.settings import settings
 from src.scrapper.schemas import ApiErrorResponse, AddLinkRequest, RemoveLinkRequest
-from src.scrapper.service.service_updates import check_all_links
-from src.app.logger import logger
-from src.scrapper.service.service_database import DatabaseService
+from src.scrapper.service.updates import check_all_links
+from src.config.logger_setup import logger
+from src.scrapper.service.database import DatabaseService
 
 db = DatabaseService()
 router = APIRouter()
@@ -158,7 +158,9 @@ async def delete_link(request_body: RemoveLinkRequest,
 
 
 
-
+"""
+=== Эндпоинт для отладки ===
+"""
 @router.get("/checkupdates/{chat_id}")
 async def check_updates(chat_id: int):
     updated_links = check_all_links(chat_id)

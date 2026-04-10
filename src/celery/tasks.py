@@ -1,12 +1,10 @@
 from src.celery.celery_app import celery_app
 import requests
-from src.scrapper.service.service_updates import check_all_links
-from src.app.logger import logger
-from src.scrapper.service.service_database import DatabaseService
-from src.config import settings
+from src.scrapper.service.updates import check_all_links
+from src.config.logger_setup import logger
+from src.scrapper.service.database import DatabaseService
+from src.config.settings import settings
 
-package_size = settings.package_size
-flows_number = settings.flows_number
 
 db = DatabaseService()
 

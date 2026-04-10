@@ -1,11 +1,12 @@
 import psycopg
+from src.config.settings import settings
 
 def connect_db():
     return psycopg.connect(
-        host="db",
-        user="postgres",
-        password="postgres",
-        dbname="scrapper",
-        port=5432,
+        host=settings.db_host,
+        user=settings.db_user,
+        password=settings.db_password,
+        dbname=settings.db_name,
+        port=settings.db_port,
         autocommit=True
     )

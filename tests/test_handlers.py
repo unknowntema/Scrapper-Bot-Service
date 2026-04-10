@@ -1,8 +1,8 @@
-from src.app.handlers import handle_help, handle_start, handle_unknown_command
+from src.app.handlers.handlers import handle_help, handle_start, handle_unknown_command
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from src.app.service import MESSAGES
+from src.app.messages import MESSAGES
 
 
 def test_handle_help():

@@ -1,6 +1,5 @@
 import requests
-from src.scrapper.service.service_database import DatabaseService
-from src.app.logger import logger
+from src.scrapper.service.database import DatabaseService
 
 db = DatabaseService()
 

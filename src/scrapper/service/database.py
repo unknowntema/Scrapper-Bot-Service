@@ -1,6 +1,6 @@
 from src.scrapper.db import connect_db
 from psycopg.rows import dict_row
-from src.app.logger import logger
+from src.config.logger_setup import logger
 
 
 class DatabaseService:

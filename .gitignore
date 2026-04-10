@@ -1,5 +1,4 @@
 .DS_Store
-.env.local
-.env.docker
+.env
 .idea/
 __pycache__/

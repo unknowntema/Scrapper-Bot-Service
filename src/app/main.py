@@ -1,10 +1,12 @@
-from src.app.logger import logger
-from src.config import settings
+from src.config.logger_setup import logger
+from src.config.settings import settings
 from telebot.types import BotCommand
 import telebot
 import time
-from src.app.handlers import register_handlers
+from src.app.handlers.handlers import register_handlers
 from fastapi import FastAPI
+
+from src.infrastructure.adapters.scrapper.scrapper_client import ScrapperClient
 from src.scrapper.schemas import UpdatesRequest
 
 
@@ -20,7 +22,7 @@ commands = [
 ]
 
 bot = telebot.TeleBot(settings.bot_token)
-
+scrapper_client = ScrapperClient()
 @bot_app.post("/updates", status_code=201)
 def get_updates(request_body: UpdatesRequest):
     chat_id = request_body.chat_id
@@ -29,8 +31,6 @@ def get_updates(request_body: UpdatesRequest):
         bot.send_message(chat_id, "Обнаружены изменения по ссылкам:\n"
                                   "\n"
                                   f"{text}")
-    else:
-        ...
 
 def main():
     token = settings.bot_token
@@ -40,15 +40,15 @@ def main():
 
     try:
         bot.set_my_commands(commands)
-        register_handlers(bot, logger)
+        register_handlers(bot, logger, scrapper_client)
     except Exception:
         logger.exception("Failed during bot initialization")
         return 1
 
     while True:
         try:
-            bot.infinity_polling(timeout=30)
             logger.info("Bot polling started")
+            bot.infinity_polling(timeout=30)
         except Exception:
             logger.exception("Polling crashed, restarting in 5 sec...")
             time.sleep(5)
