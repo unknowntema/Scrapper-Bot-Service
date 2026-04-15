@@ -3,10 +3,13 @@ from src.config.settings import settings
 from telebot.types import BotCommand
 import telebot
 import time
-from src.app.handlers.handlers import register_handlers
+
+from src.redis.redis_client import redis_user_data
+from src.telegram_bot.fsm.fsm import FSMStorage
+from src.telegram_bot.handlers.handlers import register_handlers
 from fastapi import FastAPI
 
-from src.infrastructure.adapters.scrapper.scrapper_client import ScrapperClient
+from src.telegram_bot.infrastructure.scrapper_client import ScrapperClient
 from src.scrapper.schemas import UpdatesRequest
 
 
@@ -18,19 +21,21 @@ commands = [
     BotCommand("track", "Начать отслеживание ссылки"),
     BotCommand("list", "Все отслеживаемые ссылки"),
     BotCommand("untrack", "Прекратить отслеживание ссылки"),
-    BotCommand("cancel", "Отменить действие")
+    BotCommand("cancel", "Отменить действие"),
 ]
 
 bot = telebot.TeleBot(settings.bot_token)
 scrapper_client = ScrapperClient()
+fsm = FSMStorage(redis_user_data)
+
+
 @bot_app.post("/updates", status_code=201)
 def get_updates(request_body: UpdatesRequest):
     chat_id = request_body.chat_id
     if request_body.updated_links:
         text = "\n".join(request_body.updated_links)
-        bot.send_message(chat_id, "Обнаружены изменения по ссылкам:\n"
-                                  "\n"
-                                  f"{text}")
+        bot.send_message(chat_id, "Обнаружены изменения по ссылкам:\n" "\n" f"{text}")
+
 
 def main():
     token = settings.bot_token
@@ -40,7 +45,7 @@ def main():
 
     try:
         bot.set_my_commands(commands)
-        register_handlers(bot, logger, scrapper_client)
+        register_handlers(bot, logger, scrapper_client, fsm)
     except Exception:
         logger.exception("Failed during bot initialization")
         return 1

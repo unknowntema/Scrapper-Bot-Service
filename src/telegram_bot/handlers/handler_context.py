@@ -1,8 +1,9 @@
 from dataclasses import dataclass
 import structlog
 import telebot
-from src.infrastructure.adapters.scrapper.scrapper_client import ScrapperClient
-from src.app.fsm import FSMStorage
+from src.telegram_bot.infrastructure.scrapper_client import ScrapperClient
+from src.telegram_bot.fsm.fsm import FSMStorage
+
 
 @dataclass
 class HandlerContext:

@@ -36,7 +36,7 @@ services:
 
   bot_uvicorn:
     build: .
-    command: poetry run uvicorn src.app.main:bot_app --host 0.0.0.0 --port 8001
+    command: poetry run uvicorn src.telegram_bot.main:bot_app --host 0.0.0.0 --port 8001
     ports:
       - "8001:8001"
     depends_on:
@@ -47,7 +47,7 @@ services:
 
   celery_worker:
     build: .
-    command: poetry run celery -A src.celery.celery_app worker --loglevel=info
+    command: poetry run celery -A src.scrapper.celery.celery_app worker --loglevel=info
     depends_on:
       - redis
       - db
@@ -56,7 +56,7 @@ services:
 
   celery_beat:
     build: .
-    command: poetry run celery -A src.celery.celery_app beat --loglevel=info
+    command: poetry run celery -A src.scrapper.celery.celery_app beat --loglevel=info
     depends_on:
       - redis
       - db
@@ -65,7 +65,7 @@ services:
 
   bot:
     build: .
-    command: poetry run python -m src.app.main
+    command: poetry run python -m src.telegram_bot.main
     env_file:
       - .env
     ports:

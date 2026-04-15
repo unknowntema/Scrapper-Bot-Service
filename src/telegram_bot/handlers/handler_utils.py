@@ -3,10 +3,9 @@
 """
 
 import structlog
-from src.app.messages import MESSAGES
-from src.app.fsm import reset_state
+from src.telegram_bot.messages import MESSAGES
 from pydantic import ValidationError
-from src.infrastructure.exceptions.scrapper_exceptions import (
+from src.telegram_bot.infrastructure.exceptions.scrapper_client_exceptions import (
     ChatNotFoundError,
     ScrapperUnexpectedResponseError,
     ScrapperUnavailableError,
@@ -14,10 +13,13 @@ from src.infrastructure.exceptions.scrapper_exceptions import (
     LinkAlreadyTrackedError,
     ChatOrLinkNotFoundError,
 )
-from src.app.schemas import CheckLink
-from src.app.handlers.handler_context import HandlerContext
+from src.telegram_bot.schemas import CheckLink
+from src.telegram_bot.handlers.handler_context import HandlerContext
 
-def handle_scrapper_error(ctx: HandlerContext, chat_id: int, error: Exception, **kwargs) -> None:
+
+def handle_scrapper_error(
+    ctx: HandlerContext, chat_id: int, error: Exception, **kwargs
+) -> None:
     """
     Отправляет пользователю разные текста в зависимости от ошибки
     """
@@ -32,9 +34,12 @@ def handle_scrapper_error(ctx: HandlerContext, chat_id: int, error: Exception, *
     elif isinstance(error, LinkAlreadyTrackedError):
         send_message_and_reset(ctx, chat_id, MESSAGES["link_already_tracked"], **kwargs)
     elif isinstance(error, ChatOrLinkNotFoundError):
-        send_message_and_reset(ctx, chat_id, MESSAGES["chat_or_link_not_found"], **kwargs)
+        send_message_and_reset(
+            ctx, chat_id, MESSAGES["chat_or_link_not_found"], **kwargs
+        )
     else:
-        raise error
+        ctx.logger.exception("unhandled_scrapper_error", error=str(error))
+        send_message_and_reset(ctx, chat_id, MESSAGES["unexpected_error"], **kwargs)
 
 
 def send_message(ctx: HandlerContext, chat_id: int, text: str, **kwargs) -> None:
@@ -42,9 +47,12 @@ def send_message(ctx: HandlerContext, chat_id: int, text: str, **kwargs) -> None
     ctx.bot.send_message(chat_id, text, **kwargs)
     ctx.logger.info("message_sent", text=text)
 
-def send_message_and_reset(ctx: HandlerContext, chat_id: int, text: str, **kwargs) -> None:
+
+def send_message_and_reset(
+    ctx: HandlerContext, chat_id: int, text: str, **kwargs
+) -> None:
     """Сброс состояния и отправка сообщения пользователю"""
-    reset_state(chat_id)
+    ctx.fsm.reset(chat_id)
     send_message(ctx, chat_id, text, **kwargs)
 
 
@@ -69,3 +77,27 @@ def bind_log_context(message) -> None:
         user_id=message.from_user.id,
     )
 
+
+def _format_links_text(response: list) -> str:
+    """
+    Собирает сообщение для пользователя из полученных ссылок и тегов
+    """
+    text = ""
+    for item in response:
+        if not item["tags"]:
+            text += f"{item['link']}\n\n"
+        else:
+            tags_text = ", ".join(item["tags"])
+            text += f"{item['link']}. Теги: {tags_text}\n\n"
+    return text
+
+
+def get_link_type(url: str) -> str:
+    """
+    Проверяет, что URL является ссылкой на GitHub или StackOverflow
+    """
+    if "github.com" in str(url):
+        return "github"
+    if "stackoverflow.com" in str(url):
+        return "stackoverflow"
+    raise ValueError("Unsupported link")

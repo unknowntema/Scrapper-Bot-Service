@@ -5,14 +5,14 @@ CREATE TABLE chats(
 
 CREATE TABLE links(
     id BIGSERIAL PRIMARY KEY,
-    url TEXT UNIQUE NOT NULL,
-    last_state TEXT
+    url TEXT UNIQUE NOT NULL
 );
 
 CREATE TABLE subscriptions(
     id BIGSERIAL PRIMARY KEY,
     chat_id BIGINT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
     link_id BIGINT NOT NULL REFERENCES links(id) ON DELETE CASCADE,
+    last_state TEXT,
     UNIQUE (chat_id, link_id)
 );
 
@@ -26,3 +26,6 @@ CREATE TABLE subscription_tags(
     tag_id BIGINT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
     PRIMARY KEY (subscription_id, tag_id)
 );
+
+CREATE INDEX idx_subscriptions_chat_id ON subscriptions(chat_id);
+CREATE INDEX idx_subscriptions_link_id ON subscriptions(link_id);

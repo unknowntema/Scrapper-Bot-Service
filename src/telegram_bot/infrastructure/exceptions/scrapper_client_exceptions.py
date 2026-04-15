@@ -38,6 +38,4 @@ class ChatNotFoundError(ScrapperClientError):
 
 class ChatOrLinkNotFoundError(ScrapperClientError):
     def __init__(self) -> None:
-        super().__init__(f"Чат не существует или ссылка не найдена")
-
-
+        super().__init__("Чат не существует или ссылка не найдена")
