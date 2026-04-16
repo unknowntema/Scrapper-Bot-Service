@@ -1,35 +1,37 @@
 from src.scrapper.celery.celery_app import celery_app
-import requests
-from src.scrapper.service.updates import check_all_links
+from src.scrapper.service.link_checker import fetch_current_state
 from src.config.logger_setup import logger
 from src.scrapper.service.database import DatabaseService
 from src.config.settings import settings
-
+from src.scrapper.infrastructure.bot_client import notify_user
 
 @celery_app.task
 def check_updates():
-    try:
-        db = DatabaseService()
-        chat_ids = db.get_all_chat_ids()
+    db = DatabaseService()
+    batch_size = settings.batch_size
+    offset = 0
 
-        for chat_id in chat_ids:
+    while True:
+        links = db.get_links_batch(limit=batch_size, offset=offset)
+        if not links:
+            break
+
+        for link in links:
             try:
-                updated_links = check_all_links(chat_id, db)
-                data = {"chat_id": int(chat_id), "updated_links": updated_links}
-
-                response = requests.post(
-                    url=f"{settings.bot_api_url}/updates", json=data, timeout=10
-                )
-
-                if response.status_code != 201:
-                    logger.error(
-                        "failed_to_send_updates",
-                        status_code=response.status_code,
-                        chat_id=chat_id,
-                    )
-
+                new_state = fetch_current_state(link["url"])
             except Exception:
-                logger.exception("check_updates_failed_to_send_request")
+                logger.exception("failed_to_fetch", url=link["url"])
+                continue
 
-    except Exception:
-        logger.exception("check_updates_failed_to_get_chat_ids")
+            subscribers = db.get_subscribers_for_link(link["id"])
+
+            for sub in subscribers:
+                if sub["last_state"] is None:
+                    db.update_link_state(sub["subscription_id"], new_state)
+                    continue
+
+                if sub["last_state"] != new_state:
+                    db.update_link_state(sub["subscription_id"], new_state)
+                    notify_user(sub["tg_chat_id"], link["url"])
+
+        offset += batch_size

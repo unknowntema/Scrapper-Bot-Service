@@ -30,8 +30,14 @@ class Settings(BaseSettings):
         int  # время хранения состояние и временных данных в базе редиса
     )
 
+    # частота проверки ссылок пользователя
+    celery_beat_interval_seconds: int
+
     # токен GitHub для увеличения количества запросов в день
     github_token: str = ""
+
+    # Размер пакета ссылок, выгружаемый из бд
+    batch_size: int
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 

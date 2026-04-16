@@ -10,7 +10,7 @@ from src.telegram_bot.handlers.handlers import register_handlers
 from fastapi import FastAPI
 
 from src.telegram_bot.infrastructure.scrapper_client import ScrapperClient
-from src.scrapper.schemas import UpdatesRequest
+from src.telegram_bot.schemas import UpdatesRequest
 
 
 bot_app = FastAPI(title="TGBot API", version="1.0.0")
@@ -34,7 +34,7 @@ def get_updates(request_body: UpdatesRequest):
     chat_id = request_body.chat_id
     if request_body.updated_links:
         text = "\n".join(request_body.updated_links)
-        bot.send_message(chat_id, "Обнаружены изменения по ссылкам:\n" "\n" f"{text}")
+        bot.send_message(chat_id, "Обнаружено изменение по ссылке:\n" "\n" f"{text}")
 
 
 def main():

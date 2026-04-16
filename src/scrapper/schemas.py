@@ -35,11 +35,6 @@ class CheckLink(BaseModel):
     link: AnyHttpUrl
 
 
-class UpdatesRequest(BaseModel):
-    chat_id: int
-    updated_links: list[str]
-
-
 class LinkRow(BaseModel):
     subscription_id: int
     link: str

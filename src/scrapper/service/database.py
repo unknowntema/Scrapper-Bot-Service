@@ -139,9 +139,9 @@ class DatabaseService:
                             (subscription_id, tag_id),
                         )
 
-    def get_all_links(self, chat_id: int, tags: list[str]) -> list[LinkRow]:
+    def get_all_user_links(self, chat_id: int, tags: list[str]) -> list[LinkRow]:
         """
-        Получение всех ссылок из БД.
+        Получение всех ссылок конкретного пользователя из БД.
         return example: list[LinkRow(subscription_id=1, url="https://github.com/repo", last_state="2024-01-10", tag_name="python")]
         """
         with connect_db() as conn:
@@ -162,6 +162,38 @@ class DatabaseService:
                 rows = cur.fetchall()
                 logger.info("database: get_all_links")
                 return [LinkRow(**row) for row in rows]
+
+
+    def get_links_batch(self, limit: int, offset: int) -> list[dict]:
+        """
+        Пакетное получение всех уникальных ссылок из БД
+        """
+        with connect_db() as conn:
+            with conn.cursor(row_factory=dict_row) as cur:
+                cur.execute(
+                    """
+                    SELECT id, url
+                    FROM links l
+                    ORDER BY id
+                    LIMIT %s OFFSET %s;
+                    """,(limit, offset))
+                return cur.fetchall()
+
+
+    def get_subscribers_for_link(self, link_id: int):
+        with connect_db() as conn:
+            with conn.cursor(row_factory=dict_row) as cur:
+                cur.execute("""
+                            SELECT s.id as subscription_id,
+                                   c.tg_chat_id,
+                                   s.last_state
+                            FROM subscriptions s
+                                     JOIN chats c ON c.id = s.chat_id
+                            WHERE s.link_id = %s;
+                            """, (link_id,))
+                return cur.fetchall()
+
+
 
     def update_link_state(self, link_id: int, last_state: str):
         with connect_db() as conn:

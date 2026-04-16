@@ -1,7 +1,8 @@
+"""
+Проверка типа ссылки --> преобразование в нужный для API формат --> запрос последнего состояния ссылки
+"""
+
 import requests
-from src.config.logger_setup import logger
-from src.scrapper.schemas import LinkRow
-from src.scrapper.service.database import DatabaseService
 from src.config.settings import settings
 
 
@@ -73,43 +74,3 @@ def fetch_stackoverflow_state(url: str) -> str:
 
     return str(data["items"][0]["last_activity_date"])
 
-
-def check_link_update(item: LinkRow, db: DatabaseService) -> bool:
-    try:
-        old_state = item.last_state
-        new_state = fetch_current_state(item.link)
-
-        if old_state is None:
-            db.update_link_state(item.subscription_id, new_state)
-            return False
-
-        if new_state != old_state:
-            db.update_link_state(item.subscription_id, new_state)
-            return True
-
-        return False
-
-    except Exception:
-        raise ValueError("Unsupported link type")
-
-
-def check_all_links(chat_id: int, db: DatabaseService) -> list[str]:
-    data = db.get_all_links(int(chat_id), tags=[])
-    if not data:
-        return []
-
-    updated_links = []
-
-    seen = set()
-    for item in data:
-        if item.link in seen:
-            continue
-        seen.add(item.link)
-        try:
-            result = check_link_update(item, db)
-            if result:
-                updated_links.append(item.link)
-        except Exception:
-            logger.exception("failed_to_check_link", url=item.link)
-            continue
-    return updated_links

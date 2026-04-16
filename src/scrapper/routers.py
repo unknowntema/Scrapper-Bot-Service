@@ -89,7 +89,7 @@ async def get_all_links(
     db: DatabaseService = Depends(get_db),
 ):
     tags = req.query_params.getlist("tags")
-    result = db.get_all_links(chat_id=tg_chat_id, tags=tags)
+    result = db.get_all_user_links(chat_id=tg_chat_id, tags=tags)
     grouped: dict[str, list[str]] = {}
     for item in result:
         if item.link not in grouped:

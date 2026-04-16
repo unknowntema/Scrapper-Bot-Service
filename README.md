@@ -54,8 +54,13 @@ REDIS_DB_USER_DATA=1
 <br>
 REDIS_USER_DATA_TTL=3600
 <br>
+<br>
+CELERY_BEAT_INTERVAL_SECONDS=15
+<br>
+<br>
+BATCH_SIZE=50
 
-**Опционально: Вы также можете добавить токен GITHUB_TOKEN чтобы увеличить лимит ежедневных запросов к API GitHub**
+**Опционально: Вы также можете добавить токен GITHUB_TOKEN, чтобы увеличить лимит ежедневных запросов к API GitHub**
 
 ### 3. Создайте отношения БД с помощью src/migrations/001_db_init.sql
 
