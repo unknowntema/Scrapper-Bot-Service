@@ -84,7 +84,7 @@ class ScrapperClient:
                 404: (ChatNotFoundError, (chat_id,)),
                 409: (
                     LinkAlreadyTrackedError,
-                    (str(data["link"])),
+                    (str(data["link"]),),
                 ),
             },
             json=data,

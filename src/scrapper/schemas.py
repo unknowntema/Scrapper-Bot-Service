@@ -20,6 +20,7 @@ class AddLinkRequest(BaseModel):
     link: AnyHttpUrl
     tags: list[str]
     filters: list[str]
+    link_type: str
 
 
 class ListLinksResponse(BaseModel):
@@ -36,9 +37,7 @@ class CheckLink(BaseModel):
 
 
 class LinkRow(BaseModel):
-    subscription_id: int
     link: str
-    last_state: str | None = None
     tag_name: str | None = None
 
 

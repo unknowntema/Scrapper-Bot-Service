@@ -147,7 +147,13 @@ def handle_track_tags_input(ctx: HandlerContext, message):
         ctx.fsm.set_data(message.chat.id, "tags", text.split())
 
     user_data = ctx.fsm.get_data(message.chat.id)
-    data = {"link": user_data["link"], "tags": user_data["tags"], "filters": []}
+    link_type = get_link_type(user_data["link"])
+    data = {
+        "link": user_data["link"],
+        "link_type": link_type,
+        "tags": user_data["tags"],
+        "filters": [],
+    }
 
     try:
 

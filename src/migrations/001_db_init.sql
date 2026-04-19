@@ -5,14 +5,29 @@ CREATE TABLE chats(
 
 CREATE TABLE links(
     id BIGSERIAL PRIMARY KEY,
-    url TEXT UNIQUE NOT NULL
+    url TEXT UNIQUE NOT NULL,
+    link_type TEXT NOT NULL CHECK (link_type IN ('github', 'stackoverflow')),
+
+    -- SO
+    last_answer_date BIGINT,
+    last_comment_date BIGINT,
+
+    -- GitHub
+    last_commit_date BIGINT,
+    last_issue_created_date BIGINT,
+    last_issue_closed_date BIGINT,
+    last_pr_created_date BIGINT,
+    last_pr_merged_date BIGINT,
+    last_pr_closed_date BIGINT
+
+
+
 );
 
 CREATE TABLE subscriptions(
     id BIGSERIAL PRIMARY KEY,
     chat_id BIGINT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
     link_id BIGINT NOT NULL REFERENCES links(id) ON DELETE CASCADE,
-    last_state TEXT,
     UNIQUE (chat_id, link_id)
 );
 

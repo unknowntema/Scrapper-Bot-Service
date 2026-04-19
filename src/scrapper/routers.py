@@ -1,6 +1,9 @@
 from fastapi import APIRouter, HTTPException, status, Path, Header, Request, Depends
 
-from src.scrapper.exceptions.database_exceptions import ChatNotFoundError
+from src.scrapper.exceptions.database_exceptions import (
+    ChatNotFoundError,
+    LinkAlreadyTrackedError,
+)
 from src.scrapper.schemas import (
     ApiErrorResponse,
     AddLinkRequest,
@@ -126,12 +129,15 @@ async def add_link(
         data = request_body.model_dump(mode="json")
         url = data["link"]
         tags = data["tags"]
-        db.add_link(chat_id, tags=tags, url=url)
+        link_type = data["link_type"]
+        db.add_link(chat_id, tags=tags, url=url, link_type=link_type)
         logger.info("router post: add link")
         return
 
     except ChatNotFoundError:
         raise HTTPException(status_code=404, detail="Чат не существует")
+    except LinkAlreadyTrackedError:
+        raise HTTPException(status_code=409, detail="Ссылка уже отслеживается")
 
 
 @router.delete(

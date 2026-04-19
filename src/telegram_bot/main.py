@@ -32,9 +32,9 @@ fsm = FSMStorage(redis_user_data)
 @bot_app.post("/updates", status_code=201)
 def get_updates(request_body: UpdatesRequest):
     chat_id = request_body.chat_id
-    if request_body.updated_links:
-        text = "\n".join(request_body.updated_links)
-        bot.send_message(chat_id, "Обнаружено изменение по ссылке:\n" "\n" f"{text}")
+    if request_body.text:
+        text = request_body.text
+        bot.send_message(chat_id, text)
 
 
 def main():

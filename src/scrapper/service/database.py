@@ -2,7 +2,10 @@ from src.scrapper.db import connect_db
 from psycopg.rows import dict_row
 from src.config.logger_setup import logger
 from src.scrapper.schemas import LinkRow
-from src.scrapper.exceptions.database_exceptions import ChatNotFoundError
+from src.scrapper.exceptions.database_exceptions import (
+    ChatNotFoundError,
+    LinkAlreadyTrackedError,
+)
 
 
 class DatabaseService:
@@ -38,9 +41,8 @@ class DatabaseService:
 
                 return deleted
 
-    def add_link(self, chat_id: int, url: str, tags: list[str]):
+    def add_link(self, chat_id: int, url: str, link_type: str, tags: list[str]):
         with connect_db() as conn:
-            # открываем транзакцию
             with conn.transaction():
                 with conn.cursor() as cur:
 
@@ -60,12 +62,12 @@ class DatabaseService:
                     # добавляем ссылку в отношение links, если такой еще нет и возвращаем ее id
                     cur.execute(
                         """
-                        INSERT INTO links (url)
-                        VALUES (%s)
+                        INSERT INTO links (url, link_type)
+                        VALUES (%s, %s)
                         ON CONFLICT (url) DO NOTHING
                         RETURNING id as link_id;
                     """,
-                        (url,),
+                        (url, link_type),
                     )
                     row = cur.fetchone()
 
@@ -75,7 +77,6 @@ class DatabaseService:
                         row = cur.fetchone()
                     link_id = row[0]
 
-                    # добавляем подписку в subscriptions, если такой нету, и возвращаем ее айди
                     cur.execute(
                         """
                         INSERT INTO subscriptions (chat_id, link_id)
@@ -86,22 +87,11 @@ class DatabaseService:
                         (chat_pk, link_id),
                     )
                     row = cur.fetchone()
-
-                    # если подписка есть, возвращаем ее айди
                     if row is None:
-                        cur.execute(
-                            """SELECT id 
-                                       FROM subscriptions 
-                                       WHERE chat_id = %s 
-                                         AND link_id = %s;
-                                    """,
-                            (
-                                chat_pk,
-                                link_id,
-                            ),
-                        )
-                        row = cur.fetchone()
+                        raise LinkAlreadyTrackedError(url)
+
                     subscription_id = row[0]
+                    # если подписка есть, возвращаем ее айди
 
                     for tag in tags:
                         # добавляем тег в tags, если такого нет, и возвращаем айди
@@ -142,13 +132,13 @@ class DatabaseService:
     def get_all_user_links(self, chat_id: int, tags: list[str]) -> list[LinkRow]:
         """
         Получение всех ссылок конкретного пользователя из БД.
-        return example: list[LinkRow(subscription_id=1, url="https://github.com/repo", last_state="2024-01-10", tag_name="python")]
+        return example: list[LinkRow(link="https://github.com/repo", tag_name="python")]
         """
         with connect_db() as conn:
             with conn.cursor(row_factory=dict_row) as cur:
                 cur.execute(
                     """
-                            SELECT s.id as subscription_id, l.url as link, s.last_state, t.name as tag_name
+                            SELECT l.url as link, t.name as tag_name
                             FROM subscriptions s
                                      JOIN links l ON s.link_id = l.id
                                      JOIN chats c ON c.id = s.chat_id
@@ -163,48 +153,64 @@ class DatabaseService:
                 logger.info("database: get_all_links")
                 return [LinkRow(**row) for row in rows]
 
-
-    def get_links_batch(self, limit: int, offset: int) -> list[dict]:
-        """
-        Пакетное получение всех уникальных ссылок из БД
-        """
+    def get_links_batch(self, link_type: str, limit: int, offset: int) -> list[dict]:
         with connect_db() as conn:
             with conn.cursor(row_factory=dict_row) as cur:
                 cur.execute(
                     """
-                    SELECT id, url
-                    FROM links l
+                    SELECT id,
+                           url,
+                           link_type,
+                           last_commit_date,
+                           last_issue_created_date,
+                           last_issue_closed_date,
+                           last_pr_created_date,
+                           last_pr_merged_date,
+                           last_pr_closed_date,
+                           last_answer_date,
+                           last_comment_date
+                    FROM links
+                    WHERE link_type = %s
                     ORDER BY id
                     LIMIT %s OFFSET %s;
-                    """,(limit, offset))
+                    """,
+                    (link_type, limit, offset),
+                )
                 return cur.fetchall()
 
-
-    def get_subscribers_for_link(self, link_id: int):
-        with connect_db() as conn:
-            with conn.cursor(row_factory=dict_row) as cur:
-                cur.execute("""
-                            SELECT s.id as subscription_id,
-                                   c.tg_chat_id,
-                                   s.last_state
-                            FROM subscriptions s
-                                     JOIN chats c ON c.id = s.chat_id
-                            WHERE s.link_id = %s;
-                            """, (link_id,))
-                return cur.fetchall()
-
-
-
-    def update_link_state(self, link_id: int, last_state: str):
+    def get_subscribers_for_link(self, link_id: int) -> list[int]:
         with connect_db() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    UPDATE subscriptions 
-                    SET last_state = %s
-                    WHERE id = %s;
-                """,
-                    (last_state, link_id),
+                            SELECT c.tg_chat_id
+                            FROM subscriptions s
+                                     JOIN chats c ON c.id = s.chat_id
+                            WHERE s.link_id = %s;
+                            """,
+                    (link_id,),
+                )
+                return [row[0] for row in cur.fetchall()]
+
+    def update_link_date(self, link_id: int, field: str, value: int):
+        allowed_fields = {
+            "last_commit_date",
+            "last_issue_created_date",
+            "last_issue_closed_date",
+            "last_pr_created_date",
+            "last_pr_merged_date",
+            "last_pr_closed_date",
+            "last_answer_date",
+            "last_comment_date",
+        }
+        if field not in allowed_fields:
+            raise ValueError(f"Unknown field: {field}")
+
+        with connect_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"UPDATE links SET {field} = %s WHERE id = %s;",
+                    (value, link_id),
                 )
 
     def delete_link(self, chat_id: int, url: str):
@@ -225,15 +231,3 @@ class DatabaseService:
                 logger.info("database: delete_link")
 
                 return {"deleted": deleted}
-
-    def get_all_chat_ids(self):
-        with connect_db() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                            SELECT tg_chat_id
-                            FROM chats;
-                            """
-                )
-                rows = cur.fetchall()
-                return [row[0] for row in rows]
